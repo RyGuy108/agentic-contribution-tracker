@@ -1,0 +1,71 @@
+{
+  "name": "ai-tiny-contributions",
+  "displayName": "AI Tiny Contributions",
+  "description": "Plan, apply, commit, and push 5–10 tiny AI-assisted repository improvements.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiTinyContributions.run",
+        "title": "AI Contributions: Generate, Commit & Push"
+      },
+      {
+        "command": "aiTinyContributions.chooseRepository",
+        "title": "AI Contributions: Choose Repository"
+      },
+      {
+        "command": "aiTinyContributions.setApiKey",
+        "title": "AI Contributions: Set OpenAI API Key"
+      },
+      {
+        "command": "aiTinyContributions.clearApiKey",
+        "title": "AI Contributions: Clear OpenAI API Key"
+      }
+    ],
+    "configuration": {
+      "title": "AI Tiny Contributions",
+      "properties": {
+        "aiTinyContributions.model": {
+          "type": "string",
+          "default": "gpt-5.6-luna",
+          "description": "OpenAI model used to plan tiny contributions."
+        },
+        "aiTinyContributions.maxContextCharacters": {
+          "type": "number",
+          "default": 30000,
+          "minimum": 5000,
+          "maximum": 100000,
+          "description": "Maximum repository source characters sent to OpenAI."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "compile": "tsc --noEmit && npm run build",
+    "watch": "node esbuild.mjs --watch",
+    "test": "vitest run",
+    "check": "npm run compile && npm test"
+  },
+  "dependencies": {
+    "openai": "^6.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.100.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
