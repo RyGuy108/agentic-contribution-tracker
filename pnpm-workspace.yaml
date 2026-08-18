@@ -1,7 +1,4 @@
 allowBuilds:
   esbuild: true
-packages:
-  - simple-contribution-tracker
-
 onlyBuiltDependencies:
   - esbuild
