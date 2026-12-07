@@ -33,15 +33,27 @@ export function applyExactReplacement(content: string, search: string, replaceme
   return `${content.slice(0, first)}${replacement}${content.slice(first + search.length)}`;
 }
 
-async function trackedPaths(root: string): Promise<Set<string>> {
-  const files = await runGit(root, ["ls-files", "-z"]);
-  return new Set(files.split("\0").filter(Boolean));
+async function trackedPaths(root: string): Promise<Map<string, string>> {
+  const files = await runGit(root, ["ls-files", "--stage", "-z"]);
+  const tracked = new Map<string, string>();
+  for (const entry of files.split("\0")) {
+    if (!entry) continue;
+    const tab = entry.indexOf("\t");
+    if (tab < 0) throw new Error("Unexpected Git index entry.");
+    const [mode, , stage] = entry.slice(0, tab).split(" ");
+    if (stage === "0") tracked.set(entry.slice(tab + 1), mode ?? "");
+  }
+  return tracked;
 }
 
-async function editablePath(root: string, relativePath: string, tracked: Set<string>): Promise<string> {
+async function editablePath(root: string, relativePath: string, tracked: Map<string, string>): Promise<string> {
   validateRelativePath(relativePath);
   if (!tracked.has(relativePath)) {
     throw new Error(`Contribution path is not tracked: ${relativePath}`);
+  }
+  const mode = tracked.get(relativePath);
+  if (mode !== "100644" && mode !== "100755") {
+    throw new Error(`Contribution path is not a regular file in Git: ${relativePath}`);
   }
 
   const target = path.resolve(root, relativePath);
@@ -54,6 +66,9 @@ async function editablePath(root: string, relativePath: string, tracked: Set<str
   const targetReal = await fs.realpath(target);
   if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${path.sep}`)) {
     throw new Error(`Path escapes the repository: ${relativePath}`);
+  }
+  if (targetReal !== path.resolve(rootReal, relativePath)) {
+    throw new Error(`Contribution path resolves to another path: ${relativePath}`);
   }
   return targetReal;
 }
