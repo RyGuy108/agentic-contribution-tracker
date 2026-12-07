@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import { promises as fs } from "node:fs";
 import type { Contribution } from "./types.js";
+import { runGit } from "./git.js";
 
 const forbiddenPath = /(^|\/)(\.env|\.git|node_modules|vendor|dist|build)(\/|$)|(?:secret|credential|private[_-]?key|\.pem$|\.p12$)/i;
 
@@ -32,16 +33,34 @@ export function applyExactReplacement(content: string, search: string, replaceme
   return `${content.slice(0, first)}${replacement}${content.slice(first + search.length)}`;
 }
 
-export async function applyContribution(root: string, contribution: Contribution): Promise<string> {
-  const { edit } = contribution;
-  validateRelativePath(edit.path);
-  const rootReal = await fs.realpath(root);
-  const target = path.resolve(root, edit.path);
-  const targetReal = await fs.realpath(target);
-  if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${path.sep}`)) {
-    throw new Error(`Path escapes the repository: ${edit.path}`);
+async function trackedPaths(root: string): Promise<Set<string>> {
+  const files = await runGit(root, ["ls-files", "-z"]);
+  return new Set(files.split("\0").filter(Boolean));
+}
+
+async function editablePath(root: string, relativePath: string, tracked: Set<string>): Promise<string> {
+  validateRelativePath(relativePath);
+  if (!tracked.has(relativePath)) {
+    throw new Error(`Contribution path is not tracked: ${relativePath}`);
   }
 
+  const target = path.resolve(root, relativePath);
+  const stats = await fs.lstat(target);
+  if (!stats.isFile()) {
+    throw new Error(`Contribution path is not a regular file: ${relativePath}`);
+  }
+
+  const rootReal = await fs.realpath(root);
+  const targetReal = await fs.realpath(target);
+  if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${path.sep}`)) {
+    throw new Error(`Path escapes the repository: ${relativePath}`);
+  }
+  return targetReal;
+}
+
+export async function applyContribution(root: string, contribution: Contribution): Promise<string> {
+  const { edit } = contribution;
+  const targetReal = await editablePath(root, edit.path, await trackedPaths(root));
   const original = await fs.readFile(targetReal, "utf8");
   const updated = applyExactReplacement(original, edit.search, edit.replacement);
   await fs.writeFile(targetReal, updated, "utf8");
@@ -52,17 +71,12 @@ export async function validateContributions(
   root: string,
   contributions: Contribution[],
 ): Promise<void> {
-  const rootReal = await fs.realpath(root);
+  const tracked = await trackedPaths(root);
   const simulated = new Map<string, string>();
 
   for (const contribution of contributions) {
     const { edit } = contribution;
-    validateRelativePath(edit.path);
-    const target = path.resolve(root, edit.path);
-    const targetReal = await fs.realpath(target);
-    if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${path.sep}`)) {
-      throw new Error(`Path escapes the repository: ${edit.path}`);
-    }
+    const targetReal = await editablePath(root, edit.path, tracked);
     const current = simulated.get(targetReal) ?? (await fs.readFile(targetReal, "utf8"));
     simulated.set(targetReal, applyExactReplacement(current, edit.search, edit.replacement));
   }
